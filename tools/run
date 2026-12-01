@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Compile a solution into build/ (ignored by git) and run it.
+#
+#   tools/run cses/01-introductory-problems/1068-weird-algorithm.cpp             # paste input, then Ctrl-D
+#   tools/run cses/01-introductory-problems/1068-weird-algorithm.cpp input.txt   # read input from a file
+#
+# Builds with GCC like the judges, plus local-only checks: _GLIBCXX_ASSERTIONS stops on
+# out-of-bounds v[i], and -fsanitize=undefined reports int overflow. On macOS plain `g++`
+# is Apple clang (no <bits/stdc++.h>), so this picks the newest Homebrew g++-NN
+# (brew install gcc). Set CXX to use another compiler.
+#
+# The stack is raised to 256 MB (what Codeforces gives you): the default 8 MB
+# crashes on deep recursion, such as a DFS over 10^6 grid cells.
+set -euo pipefail
+
+if [ $# -lt 1 ] || [ $# -gt 2 ] || [ ! -f "$1" ]; then
+  echo "usage: tools/run <solution.cpp> [input-file]" >&2
+  exit 2
+fi
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+src="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+case "$src" in
+  "$root"/*) rel="${src#"$root"/}" ;;
+  *) rel="$(basename "$src")" ;;
+esac
+bin="$root/build/${rel%.*}"
+
+if [ -z "${CXX:-}" ]; then
+  CXX=g++
+  best=0
+  for c in /opt/homebrew/bin/g++-[0-9]* /usr/local/bin/g++-[0-9]*; do
+    v="${c##*-}"
+    if [ -x "$c" ] && [ "$v" -gt "$best" ] 2>/dev/null; then
+      best="$v"
+      CXX="$c"
+    fi
+  done
+fi
+if "$CXX" --version 2>/dev/null | grep -i clang >/dev/null; then
+  echo "note: $CXX is clang, which has no <bits/stdc++.h>; install GCC with: brew install gcc" >&2
+fi
+
+stack_flag=""
+if [ "$(uname)" = Darwin ]; then
+  stack_flag="-Wl,-stack_size,0x10000000"
+else
+  ulimit -s 262144 2>/dev/null || true
+fi
+
+mkdir -p "$(dirname "$bin")"
+"$CXX" -std=c++20 -O2 -Wall -Wextra -Wshadow -D_GLIBCXX_ASSERTIONS -fsanitize=undefined $stack_flag -o "$bin" "$src"
+
+if [ $# -eq 2 ]; then
+  exec "$bin" < "$2"
+else
+  exec "$bin"
+fi

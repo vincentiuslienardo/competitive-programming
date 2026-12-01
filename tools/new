@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Create a solution file from template.cpp, named and placed by the repo's convention.
+
+Usage:
+    tools/new cses <task id or URL>
+
+Example:
+    tools/new cses 1068
+    -> cses/01-introductory-problems/1068-weird-algorithm.cpp
+
+It prints the file's path, so you can open it straight away:
+    code "$(tools/new cses 1068)"
+"""
+
+import html
+import os
+import re
+import sys
+import unicodedata
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE = ROOT / "template.cpp"
+
+
+def slugify(text):
+    """'Prüfer Code' -> 'prufer-code'"""
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def fetch(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "competitive-programming-tools"})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return response.read().decode("utf-8")
+    except urllib.error.URLError as error:
+        sys.exit(f"could not fetch {url}: {error}")
+
+
+def section_folder(base, number, name):
+    """Reuse the existing folder for a section, even if CSES renumbers its sections."""
+    if base.is_dir():
+        for folder in base.iterdir():
+            if folder.is_dir() and re.sub(r"^\d+-", "", folder.name) == name:
+                return folder
+    return base / f"{number:02d}-{name}"
+
+
+def cses(arg):
+    match = re.search(r"(\d+)/?$", arg)
+    if not match:
+        sys.exit(f"not a CSES task id or URL: {arg}")
+    task_id = match.group(1)
+
+    page = fetch("https://cses.fi/problemset/")
+    sections = [s for s in page.split("<h2>")[1:] if not s.startswith("General</h2>")]
+    for number, section in enumerate(sections, start=1):
+        section_name = html.unescape(section.split("</h2>", 1)[0])
+        for found_id, title in re.findall(r'href="/problemset/task/(\d+)/?"[^>]*>([^<]+)</a>', section):
+            if found_id == task_id:
+                title = html.unescape(title)
+                folder = section_folder(ROOT / "cses", number, slugify(section_name))
+                path = folder / f"{task_id}-{slugify(title)}.cpp"
+                header = f"// CSES {task_id} - {title}\n// https://cses.fi/problemset/task/{task_id}\n\n"
+                return path, header
+    sys.exit(f"CSES task {task_id} not found on https://cses.fi/problemset/")
+
+
+PLATFORMS = {"cses": cses}
+
+
+def main():
+    if len(sys.argv) != 3 or sys.argv[1] not in PLATFORMS:
+        sys.exit(__doc__.strip())
+    path, header = PLATFORMS[sys.argv[1]](sys.argv[2])
+    if path.exists():
+        print(f"already exists, left unchanged: {os.path.relpath(path)}", file=sys.stderr)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(header + TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
+    print(os.path.relpath(path))
+
+
+if __name__ == "__main__":
+    main()

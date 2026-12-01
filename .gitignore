@@ -1,0 +1,24 @@
+# A binary compiled next to its source has no extension (g++ x.cpp -o x), so
+# ignore every file without an extension, except the ones re-added below.
+*
+!*/
+!*.*
+!/tools/*
+!LICENSE
+
+# Build output (tools/run builds into build/)
+build/
+*.out
+*.o
+*.exe
+*.bin
+*.dSYM/
+
+# Scratch input/output
+input.txt
+output.txt
+
+# Editors and OS
+.DS_Store
+.cph/
+.idea/
